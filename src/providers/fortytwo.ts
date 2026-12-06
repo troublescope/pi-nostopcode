@@ -1,7 +1,7 @@
 import type { FreeProviderDefinition } from "../types.ts";
 
 /**
- * Fortytwo — OpenAI-compatible Chat Completions on open-weight models.
+ * Fortytwo: OpenAI-compatible Chat Completions on open-weight models.
  * Verified against https://docs.fortytwo.network (models, pricing, compatibility).
  *
  * Only the model whose id ends in `:free` costs nothing. The paid models are

@@ -63,7 +63,7 @@ export type FreeProviderDefinition = {
   /** Verified snapshot served until the first successful discovery. */
   models: ModelHint[];
   /**
-   * Ids discovery returns but this provider must not register — e.g. encrypted
+   * Ids discovery returns but this provider must not register, e.g. encrypted
    * variants that reject standard `/chat/completions`. Applied before
    * `curatedOnly` filtering.
    */

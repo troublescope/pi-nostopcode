@@ -1,7 +1,7 @@
 import type { FreeProviderDefinition } from "../types.ts";
 
 /**
- * MegaSeek — OpenAI-compatible Chat Completions, free tier 100M tokens/day.
+ * MegaSeek: OpenAI-compatible Chat Completions, free tier 100M tokens/day.
  * Verified against https://megaseek.dev/docs (base URL, models, limits).
  *
  * Free plan: 10 requests/min, 3 concurrent, 100,000,000 tokens/day, and a

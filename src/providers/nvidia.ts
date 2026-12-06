@@ -1,7 +1,7 @@
 import type { FreeProviderDefinition } from "../types.ts";
 
 /**
- * NVIDIA Build / NIM — OpenAI-compatible Chat Completions on the hosted NIM
+ * NVIDIA Build / NIM: OpenAI-compatible Chat Completions on the hosted NIM
  * catalog. Verified against https://build.nvidia.com and
  * https://integrate.api.nvidia.com/v1/models.
  *

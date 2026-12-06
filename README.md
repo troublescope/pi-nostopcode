@@ -5,7 +5,7 @@
 **One Pi extension. Every free provider.**
 
 Register a whole list of free, OpenAI-compatible endpoints into a single Pi
-`/model` picker — live catalog discovery, offline fallback, zero config.
+`/model` picker, with live catalog discovery, offline fallback, and zero config.
 
 <br/>
 
@@ -63,8 +63,8 @@ Everything below is OpenAI-compatible and registers under its own id in
 > **Data handling.** Fortytwo's `:free` model and free-tier endpoints collect
 > prompts to improve their models. Don't send secrets or personal data to a free
 > model. Paid Fortytwo models are zero-data-retention by default. Numes bills
-> per request from a USD or BTC balance — every response carries the exact cost
-> — and free (`:free`) endpoints never fall back to paid supply.
+> per request from a USD or BTC balance, and every response carries the exact
+> cost. Free (`:free`) endpoints never fall back to paid supply.
 
 ---
 
@@ -110,7 +110,7 @@ export const PROVIDERS = [fortytwo, megaseek, nvidia, example];
 | `apiKey` · `envKey` | Key for requests and for the discovery probe. |
 | `models` | Verified snapshot (`id`, `name`, `input`, `contextWindow`, `maxTokens`, `reasoning`). |
 | `modelsUrl` | Override discovery URL (default `${baseUrl}/models`). |
-| `curatedOnly` | Live discovery keeps only ids in `models` — for mixed chat/embedding catalogs. |
+| `curatedOnly` | Live discovery keeps only ids in `models`, for mixed chat/embedding catalogs. |
 | `excludeIds` | Predicate dropping discovery ids that must not register (e.g. Numes `:e2ee`). |
 | `compat` | OpenAI-compat overrides applied to every model of the provider. |
 | `oauth` | Optional native `/login` flow (device code, OAuth). |
@@ -123,7 +123,7 @@ export const PROVIDERS = [fortytwo, megaseek, nvidia, example];
 ## Design
 
 - **One registry, N registrations.** `index.ts` loops the registry and calls
-  `pi.registerProvider` per entry — the SDK supports many providers from a single
+  `pi.registerProvider` per entry; the SDK supports many providers from a single
   extension.
 - **Capability flags, not shared code paths.** Provider-specific behavior (cache
   hints, WAF framing) is opt-in, so a plain free endpoint is never forced through
