@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
+import register from "../src/index.ts";
+import { PROVIDERS } from "../src/registry.ts";
+import { probeModels, staticModels } from "../src/catalog.ts";
+import type { FreeProviderDefinition } from "../src/types.ts";
+
+type Refresh = Parameters<NonNullable<ProviderConfig["refreshModels"]>>[0];
+
+function capture(): { pi: ExtensionAPI; providers: Map<string, ProviderConfig> } {
+  const providers = new Map<string, ProviderConfig>();
+  const pi = {
+    registerProvider: (name: string, config: ProviderConfig) => providers.set(name, config),
+  } as unknown as ExtensionAPI;
+  return { pi, providers };
+}
+
+test("registers every provider in the registry under its own id", () => {
+  const { pi, providers } = capture();
+  register(pi);
+  assert.deepEqual([...providers.keys()], PROVIDERS.map((p) => p.id));
+  const ft = providers.get("fortytwo");
+  assert.equal(ft?.baseUrl, "https://api.fortytwo.network/v1");
+  assert.equal(ft?.api, "openai-completions");
+  assert.equal(ft?.apiKey, "$FORTYTWO_API_KEY");
+});
+
+test("MegaSeek registers with its documented base URL, env key, and free model", () => {
+  const { pi, providers } = capture();
+  register(pi);
+  const ms = providers.get("megaseek");
+  assert.equal(ms?.baseUrl, "https://api.megaseek.dev/v1");
+  assert.equal(ms?.apiKey, "$MEGASEEK_API_KEY");
+  const model = (ms?.models as { id: string; contextWindow: number }[] | undefined)
+    ?.find((m) => m.id === "deepseek-v4.1-flash");
+  assert.equal(model?.contextWindow, 200_000);
+});
+
+test("NVIDIA registers as a curated catalog so embedding models never leak in", async (t) => {
+  const { pi, providers } = capture();
+  register(pi);
+  const nv = providers.get("nvidia");
+  assert.equal(nv?.baseUrl, "https://integrate.api.nvidia.com/v1");
+  assert.equal(nv?.apiKey, "$NVIDIA_API_KEY");
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    data: [
+      { id: "nvidia/nemotron-3-ultra-550b-a55b" },
+      { id: "nvidia/nemotron-3.5-embed-8b" },
+      { id: "nvidia/nv-embedqa-mistral-7b-v2" },
+      { id: "snowflake/arctic-embed-l" },
+    ],
+  }));
+  const models = await nv?.refreshModels?.({ allowNetwork: true, signal: new AbortController().signal, publish: async () => true } as Refresh);
+  assert.deepEqual(models?.map((m) => m.id), ["nvidia/nemotron-3-ultra-550b-a55b"]);
+});
+
+test("offline refresh serves the verified snapshot with documented limits", async () => {
+  const { pi, providers } = capture();
+  register(pi);
+  const signal = new AbortController().signal;
+  const models = await providers.get("fortytwo")?.refreshModels?.({ allowNetwork: false, signal, publish: async () => true } as Refresh);
+  const free = models?.find((m) => m.id === "deepseek/deepseek-v4.1-flash-1017:free");
+  assert.ok(free);
+  assert.equal(free.contextWindow, 1_048_576);
+  assert.equal(free.maxTokens, 262_144);
+});
+
+test("discovery maps live ids onto verified hints and defaults unknown ids", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    data: [
+      { id: "qwen/qwen3.8-27b" },
+      { id: "brand/new-model" },
+      { id: 42 },
+    ],
+  }));
+  const def: FreeProviderDefinition = PROVIDERS[0]!;
+  const models = await probeModels(def, "sk-test", new AbortController().signal);
+  const qwen = models.find((m) => m.id === "qwen/qwen3.8-27b");
+  assert.equal(qwen?.contextWindow, 262_144);
+  assert.deepEqual(qwen?.input, ["text", "image"]);
+  const unknown = models.find((m) => m.id === "brand/new-model");
+  assert.equal(unknown?.input[0], "text");
+  assert.equal(models.some((m) => m.id === "42"), false);
+});
+
+test("discovery failure falls back to the static snapshot", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("offline"); });
+  const def: FreeProviderDefinition = PROVIDERS[0]!;
+  const models = await probeModels(def, undefined, new AbortController().signal);
+  assert.deepEqual(models.map((m) => m.id), staticModels(def).map((m) => m.id));
+});

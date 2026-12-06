@@ -1,0 +1,31 @@
+{
+  "name": "pi-nostopcode",
+  "version": "0.1.0",
+  "description": "Aggregate multiple free OpenAI-compatible model providers into one Pi extension.",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi",
+    "pi-coding-agent",
+    "free",
+    "multi-provider",
+    "openai-compatible"
+  ],
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "dev": "pi -e ./src/index.ts",
+    "test": "node --test ./test/*.test.ts"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}
