@@ -1,31 +1,36 @@
-# pi-nostopcode
+<div align="center">
 
-**One [Pi](https://pi.dev) extension, many free OpenAI-compatible providers.**
+# ▲ pi-nostopcode
 
-Instead of one extension per provider, `pi-nostopcode` registers a whole list of
-free / free-tier endpoints at once. Every provider shows up under its own id in
-`/login` and `/model`, discovers its catalog live from `/v1/models`, and falls
-back to a verified snapshot when offline.
+**One Pi extension. Every free provider.**
 
-Ships with [Fortytwo](https://docs.fortytwo.network) as the first provider.
+Register a whole list of free, OpenAI-compatible endpoints into a single Pi
+`/model` picker — live catalog discovery, offline fallback, zero config.
+
+<br/>
+
+[![pi-package](https://img.shields.io/badge/pi-package-black)](https://pi.dev)
+[![providers](https://img.shields.io/badge/providers-3-blue)](#providers)
+[![license](https://img.shields.io/badge/license-MIT-000000)](#license)
+[![status](https://img.shields.io/badge/status-beta-orange)](#)
+
+<br/>
+
+**[Quickstart](#quickstart)&nbsp;&nbsp;·&nbsp;&nbsp;[Providers](#providers)&nbsp;&nbsp;·&nbsp;&nbsp;[Add a provider](#add-a-provider)&nbsp;&nbsp;·&nbsp;&nbsp;[Design](#design)**
+
+</div>
 
 ---
 
-## Install
+## Quickstart
+
+Install the extension into [Pi](https://pi.dev):
 
 ```bash
 pi install git:github.com/troublescope/pi-nostopcode
 ```
 
-Or from a local clone:
-
-```bash
-pi install ./pi-nostopcode
-```
-
-## Configure a provider
-
-Providers authenticate with an API key from the environment. For Fortytwo:
+Set the key(s) for the provider(s) you want:
 
 ```bash
 export FORTYTWO_API_KEY="sk-ft-v1-..."
@@ -33,26 +38,36 @@ export MEGASEEK_API_KEY="msk-..."
 export NVIDIA_API_KEY="nvapi-..."
 ```
 
-Then start Pi, run `/login` → **Sign in with an API key** → **Fortytwo**, or just
-`/model` and pick a Fortytwo model. Discovery hits `GET /v1/models` on refresh;
-if it fails, the bundled snapshot is used so the list is never empty.
+Start Pi, run `/login` → **Sign in with an API key** → pick a provider, then
+`/model` to choose a model. Each provider discovers its catalog from
+`/v1/models` on refresh; if that fails, a verified snapshot is served so the
+list is never empty.
 
-## Provider matrix
+---
 
-| Provider | Base URL | Env key | Free option |
+## Providers
+
+Everything below is OpenAI-compatible and registers under its own id in
+`/login` and `/model`.
+
+| Provider | Base URL | Env key | Free tier |
 | :--- | :--- | :--- | :--- |
-| Fortytwo | `https://api.fortytwo.network/v1` | `FORTYTWO_API_KEY` | model id ending in `:free` |
-| MegaSeek | `https://api.megaseek.dev/v1` | `MEGASEEK_API_KEY` | free tier: 100M tokens/day, 200k context |
-| NVIDIA Build | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | NIM catalog; chat models curated (embeddings excluded) |
+| **Fortytwo** | `https://api.fortytwo.network/v1` | `FORTYTWO_API_KEY` | model id ending in `:free` |
+| **MegaSeek** | `https://api.megaseek.dev/v1` | `MEGASEEK_API_KEY` | 100M tokens/day · 200k context |
+| **NVIDIA Build** | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | NIM catalog, chat models curated |
 
-> **Privacy / data handling.** Fortytwo's `:free` model collects prompts and
-> completions to improve their models. Do not send secrets or personal data to a
-> free model. Paid Fortytwo models are zero-data-retention by default.
+<br/>
+
+> **Data handling.** Fortytwo's `:free` model and free-tier endpoints collect
+> prompts to improve their models. Don't send secrets or personal data to a free
+> model. Paid Fortytwo models are zero-data-retention by default.
+
+---
 
 ## Add a provider
 
-Adding a provider is one object. Anything OpenAI-compatible needs no code
-beyond a definition:
+Adding a provider is **one object**. Anything OpenAI-compatible needs no code
+beyond this definition:
 
 ```ts
 // src/providers/example.ts
@@ -71,35 +86,47 @@ export const example: FreeProviderDefinition = {
 };
 ```
 
-Then add it to `src/registry.ts`:
+Then register it:
 
 ```ts
+// src/registry.ts
 import { example } from "./providers/example.ts";
-export const PROVIDERS = [fortytwo, example];
+export const PROVIDERS = [fortytwo, megaseek, nvidia, example];
 ```
 
-Fields:
+<details>
+<summary><b>Definition fields</b></summary>
+
+<br/>
 
 | Field | Purpose |
 | :--- | :--- |
-| `id` / `name` | Pi provider id and display name. |
-| `baseUrl` / `api` | OpenAI-compatible endpoint (`api` defaults to `openai-completions`). |
-| `apiKey` / `envKey` | Key for requests and for the discovery probe. |
+| `id` · `name` | Pi provider id and display name. |
+| `baseUrl` · `api` | OpenAI-compatible endpoint (`api` defaults to `openai-completions`). |
+| `apiKey` · `envKey` | Key for requests and for the discovery probe. |
 | `models` | Verified snapshot (`id`, `name`, `input`, `contextWindow`, `maxTokens`, `reasoning`). |
 | `modelsUrl` | Override discovery URL (default `${baseUrl}/models`). |
-| `curatedOnly` | Live discovery keeps only ids listed in `models` (for mixed chat/embedding catalogs). |
+| `curatedOnly` | Live discovery keeps only ids in `models` — for mixed chat/embedding catalogs. |
 | `oauth` | Optional native `/login` flow (device code, OAuth). |
 | `capabilities` | Opt-in behavior flags (`cacheHints`, `wafRecovery`). Unset = plain chat. |
+
+</details>
+
+---
 
 ## Design
 
 - **One registry, N registrations.** `index.ts` loops the registry and calls
-  `pi.registerProvider` per entry — the SDK supports registering many providers
-  from one extension.
-- **Capability flags, not shared code paths.** Provider-specific behavior
-  (cache hints, WAF framing) is opt-in per provider, so a plain free endpoint is
-  never forced through another provider's quirks.
-- **Never empty.** Discovery failure returns the verified snapshot.
+  `pi.registerProvider` per entry — the SDK supports many providers from a single
+  extension.
+- **Capability flags, not shared code paths.** Provider-specific behavior (cache
+  hints, WAF framing) is opt-in, so a plain free endpoint is never forced through
+  another provider's quirks.
+- **Never empty.** Any discovery failure falls back to the verified snapshot.
+- **Curated when it counts.** `curatedOnly` keeps a mixed catalog (e.g. NVIDIA
+  NIM's chat + embedding models) from registering non-chat entries as chat.
+
+---
 
 ## Develop
 
@@ -108,6 +135,8 @@ npm run dev     # run the extension in place
 npm test        # unit tests (node --test)
 ```
 
+---
+
 ## License
 
-MIT
+[MIT](./LICENSE)
