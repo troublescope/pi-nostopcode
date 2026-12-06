@@ -8,8 +8,4 @@ import type { FreeProviderDefinition } from "./types.ts";
  * supply its base URL, env key, and a verified model snapshot (see `providers/`
  * for worked examples). Anything OpenAI-compatible works without extra code.
  */
-export const PROVIDERS: FreeProviderDefinition[] = [
-  fortytwo,
-  megaseek,
-  nvidia,
-];
+export const PROVIDERS = [fortytwo, megaseek, nvidia] as const satisfies readonly FreeProviderDefinition[];

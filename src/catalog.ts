@@ -1,7 +1,12 @@
 import type { ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { FreeProviderDefinition, ModelHint } from "./types.ts";
 
-const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } as const;
+const ZERO_COST: ProviderModelConfig["cost"] = Object.freeze({
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+});
 
 // Unverified catalog entries stay conservative: a wrong image/reasoning claim
 // fails the first request, a missing one only narrows what is offered.
@@ -36,6 +41,19 @@ function discoveryUrl(def: FreeProviderDefinition): string {
 }
 
 /**
+ * Unique, non-empty model ids from an OpenAI-compatible `/models` payload.
+ * One pass (`flatMap`) plus a `Set`, so duplicate ids cannot register the same
+ * model twice.
+ */
+function catalogIds(json: { data?: { id?: unknown }[] }): string[] {
+  const ids = (json.data ?? []).flatMap((entry) => {
+    const id = entry?.id;
+    return typeof id === "string" && id !== "" ? [id] : [];
+  });
+  return [...new Set(ids)];
+}
+
+/**
  * Fetches `${baseUrl}/models` (OpenAI-compatible) and maps ids onto verified
  * hints. Ids without a hint still appear, with conservative defaults. Any
  * failure returns the static snapshot, so the provider is never empty.
@@ -52,10 +70,7 @@ export async function probeModels(
       signal,
     });
     if (!res.ok) return fallback;
-    const json = (await res.json()) as { data?: { id?: unknown }[] };
-    const ids = (json.data ?? [])
-      .map((entry) => (typeof entry.id === "string" ? entry.id : ""))
-      .filter((id) => id !== "");
+    const ids = catalogIds((await res.json()) as { data?: { id?: unknown }[] });
     if (ids.length === 0) return fallback;
     const hints = hintsById(def);
     // A curated catalog only exposes ids we vetted; live discovery just confirms

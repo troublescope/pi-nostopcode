@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
-import register from "../src/index.ts";
+import type { ExtensionAPI, ProviderConfig, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import register, { credentialKey } from "../src/index.ts";
 import { PROVIDERS } from "../src/registry.ts";
 import { probeModels, staticModels } from "../src/catalog.ts";
 import type { FreeProviderDefinition } from "../src/types.ts";
 
 type Refresh = Parameters<NonNullable<ProviderConfig["refreshModels"]>>[0];
+
+/** The chat member of the model-config union; only it carries token limits. */
+type ChatModel = Extract<ProviderModelConfig, { type?: "chat" }>;
+
+const chatModels = (models: ProviderModelConfig[] | undefined): ChatModel[] =>
+  (models ?? []) as ChatModel[];
 
 function capture(): { pi: ExtensionAPI; providers: Map<string, ProviderConfig> } {
   const providers = new Map<string, ProviderConfig>();
@@ -32,8 +38,7 @@ test("MegaSeek registers with its documented base URL, env key, and free model",
   const ms = providers.get("megaseek");
   assert.equal(ms?.baseUrl, "https://api.megaseek.dev/v1");
   assert.equal(ms?.apiKey, "$MEGASEEK_API_KEY");
-  const model = (ms?.models as { id: string; contextWindow: number }[] | undefined)
-    ?.find((m) => m.id === "deepseek-v4.1-flash");
+  const model = chatModels(ms?.models).find((m) => m.id === "deepseek-v4.1-flash");
   assert.equal(model?.contextWindow, 200_000);
 });
 
@@ -60,7 +65,7 @@ test("offline refresh serves the verified snapshot with documented limits", asyn
   register(pi);
   const signal = new AbortController().signal;
   const models = await providers.get("fortytwo")?.refreshModels?.({ allowNetwork: false, signal, publish: async () => true } as Refresh);
-  const free = models?.find((m) => m.id === "deepseek/deepseek-v4.1-flash-1017:free");
+  const free = chatModels(models).find((m) => m.id === "deepseek/deepseek-v4.1-flash-1017:free");
   assert.ok(free);
   assert.equal(free.contextWindow, 1_048_576);
   assert.equal(free.maxTokens, 262_144);
@@ -75,7 +80,7 @@ test("discovery maps live ids onto verified hints and defaults unknown ids", asy
     ],
   }));
   const def: FreeProviderDefinition = PROVIDERS[0]!;
-  const models = await probeModels(def, "sk-test", new AbortController().signal);
+  const models = chatModels(await probeModels(def, "sk-test", new AbortController().signal));
   const qwen = models.find((m) => m.id === "qwen/qwen3.8-27b");
   assert.equal(qwen?.contextWindow, 262_144);
   assert.deepEqual(qwen?.input, ["text", "image"]);
@@ -89,4 +94,31 @@ test("discovery failure falls back to the static snapshot", async (t) => {
   const def: FreeProviderDefinition = PROVIDERS[0]!;
   const models = await probeModels(def, undefined, new AbortController().signal);
   assert.deepEqual(models.map((m) => m.id), staticModels(def).map((m) => m.id));
+});
+
+test("duplicate ids in a live catalog are registered once", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    data: [{ id: "qwen/qwen3.8-27b" }, { id: "qwen/qwen3.8-27b" }, { id: null }, {}],
+  }));
+  const models = await probeModels(PROVIDERS[0], undefined, new AbortController().signal);
+  assert.deepEqual(models.map((m) => m.id), ["qwen/qwen3.8-27b"]);
+});
+
+test("a curated catalog with no matching live ids falls back instead of going empty", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    data: [{ id: "nvidia/nemotron-3.5-embed-8b" }],
+  }));
+  const def = PROVIDERS.find((p) => p.id === "nvidia")!;
+  const models = await probeModels(def, undefined, new AbortController().signal);
+  assert.deepEqual(models.map((m) => m.id), staticModels(def).map((m) => m.id));
+});
+
+test("credentialKey reads the bearer token from api_key and oauth logins only", () => {
+  assert.equal(credentialKey({ type: "api_key", key: "sk-test" }), "sk-test");
+  assert.equal(credentialKey({ type: "oauth", access: "at-123" }), "at-123");
+  assert.equal(credentialKey({ type: "api_key", key: "" }), undefined);
+  assert.equal(credentialKey({ type: "oauth", key: "sk-wrong-field" }), undefined);
+  assert.equal(credentialKey({ type: "unknown", key: "sk-test" }), undefined);
+  assert.equal(credentialKey(null), undefined);
+  assert.equal(credentialKey("sk-test"), undefined);
 });
