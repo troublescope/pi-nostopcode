@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ExtensionAPI, ProviderConfig, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { OpenAICompletionsCompat } from "@earendil-works/pi-ai";
 import register, { credentialKey } from "../src/index.ts";
 import { PROVIDERS } from "../src/registry.ts";
 import { probeModels, staticModels } from "../src/catalog.ts";
@@ -13,6 +14,10 @@ type ChatModel = Extract<ProviderModelConfig, { type?: "chat" }>;
 
 const chatModels = (models: ProviderModelConfig[] | undefined): ChatModel[] =>
   (models ?? []) as ChatModel[];
+
+/** Pi types `compat` as the union over all APIs; this extension is openai-completions. */
+const openaiCompat = (model: ChatModel | undefined): OpenAICompletionsCompat | undefined =>
+  model?.compat as OpenAICompletionsCompat | undefined;
 
 function capture(): { pi: ExtensionAPI; providers: Map<string, ProviderConfig> } {
   const providers = new Map<string, ProviderConfig>();
@@ -111,6 +116,56 @@ test("a curated catalog with no matching live ids falls back instead of going em
   const def = PROVIDERS.find((p) => p.id === "nvidia")!;
   const models = await probeModels(def, undefined, new AbortController().signal);
   assert.deepEqual(models.map((m) => m.id), staticModels(def).map((m) => m.id));
+});
+
+test("Numes registers with its documented base URL and docs compat baseline", () => {
+  const { pi, providers } = capture();
+  register(pi);
+  const nm = providers.get("numes");
+  assert.equal(nm?.baseUrl, "https://api.numes.ai/api/v1");
+  assert.equal(nm?.apiKey, "$NUMES_API_KEY");
+  const model = chatModels(nm?.models).find((m) => m.id === "openai/gpt-6-luna");
+  assert.equal(model?.contextWindow, 131_072);
+  assert.equal(model?.maxTokens, 8_192);
+  assert.equal(openaiCompat(model)?.supportsStore, false);
+  assert.equal(openaiCompat(model)?.maxTokensField, "max_tokens");
+});
+
+test("discovery enrichment maps the OpenRouter-style payload and hints win", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    data: [
+      {
+        id: "new/vendor-model",
+        name: "Vendor Model",
+        context_length: 200_000,
+        architecture: { input_modalities: ["text", "image", "file"] },
+        top_provider: { max_completion_tokens: 65_536 },
+        supported_parameters: ["tools", "reasoning"],
+      },
+      {
+        id: "known/vetted-model",
+        context_length: 4096,
+        top_provider: { max_completion_tokens: 262_144 },
+      },
+      { id: "secret/encrypted-model:e2ee" },
+    ],
+  }));
+  const def: FreeProviderDefinition = {
+    ...PROVIDERS[0],
+    models: [{ id: "known/vetted-model", contextWindow: 262_144, maxTokens: 32_768 }],
+    excludeIds: (id) => id.endsWith(":e2ee"),
+  };
+  const models = chatModels(await probeModels(def, "sk-test", new AbortController().signal));
+  const discovered = models.find((m) => m.id === "new/vendor-model");
+  assert.equal(discovered?.name, "Vendor Model");
+  assert.equal(discovered?.contextWindow, 200_000);
+  assert.equal(discovered?.maxTokens, 65_536);
+  assert.deepEqual(discovered?.input, ["text", "image"]);
+  assert.equal(discovered?.reasoning, true);
+  const vetted = models.find((m) => m.id === "known/vetted-model");
+  assert.equal(vetted?.contextWindow, 262_144);
+  assert.equal(vetted?.maxTokens, 32_768);
+  assert.equal(models.some((m) => m.id.endsWith(":e2ee")), false);
 });
 
 test("credentialKey reads the bearer token from api_key and oauth logins only", () => {

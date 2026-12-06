@@ -10,7 +10,7 @@ Register a whole list of free, OpenAI-compatible endpoints into a single Pi
 <br/>
 
 [![pi-package](https://img.shields.io/badge/pi-package-black)](https://pi.dev)
-[![providers](https://img.shields.io/badge/providers-3-blue)](#providers)
+[![providers](https://img.shields.io/badge/providers-4-blue)](#providers)
 [![license](https://img.shields.io/badge/license-MIT-000000)](#license)
 [![status](https://img.shields.io/badge/status-beta-orange)](#)
 
@@ -36,6 +36,7 @@ Set the key(s) for the provider(s) you want:
 export FORTYTWO_API_KEY="sk-ft-v1-..."
 export MEGASEEK_API_KEY="msk-..."
 export NVIDIA_API_KEY="nvapi-..."
+export NUMES_API_KEY="sk-..."
 ```
 
 Start Pi, run `/login` → **Sign in with an API key** → pick a provider, then
@@ -55,12 +56,15 @@ Everything below is OpenAI-compatible and registers under its own id in
 | **Fortytwo** | `https://api.fortytwo.network/v1` | `FORTYTWO_API_KEY` | model id ending in `:free` |
 | **MegaSeek** | `https://api.megaseek.dev/v1` | `MEGASEEK_API_KEY` | 100M tokens/day · 200k context |
 | **NVIDIA Build** | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | NIM catalog, chat models curated |
+| **Numes** | `https://api.numes.ai/api/v1` | `NUMES_API_KEY` | pay-per-request gateway; append `:free` for zero-priced endpoints |
 
 <br/>
 
 > **Data handling.** Fortytwo's `:free` model and free-tier endpoints collect
 > prompts to improve their models. Don't send secrets or personal data to a free
-> model. Paid Fortytwo models are zero-data-retention by default.
+> model. Paid Fortytwo models are zero-data-retention by default. Numes bills
+> per request from a USD or BTC balance — every response carries the exact cost
+> — and free (`:free`) endpoints never fall back to paid supply.
 
 ---
 
@@ -107,6 +111,8 @@ export const PROVIDERS = [fortytwo, megaseek, nvidia, example];
 | `models` | Verified snapshot (`id`, `name`, `input`, `contextWindow`, `maxTokens`, `reasoning`). |
 | `modelsUrl` | Override discovery URL (default `${baseUrl}/models`). |
 | `curatedOnly` | Live discovery keeps only ids in `models` — for mixed chat/embedding catalogs. |
+| `excludeIds` | Predicate dropping discovery ids that must not register (e.g. Numes `:e2ee`). |
+| `compat` | OpenAI-compat overrides applied to every model of the provider. |
 | `oauth` | Optional native `/login` flow (device code, OAuth). |
 | `capabilities` | Opt-in behavior flags (`cacheHints`, `wafRecovery`). Unset = plain chat. |
 
@@ -123,6 +129,9 @@ export const PROVIDERS = [fortytwo, megaseek, nvidia, example];
   hints, WAF framing) is opt-in, so a plain free endpoint is never forced through
   another provider's quirks.
 - **Never empty.** Any discovery failure falls back to the verified snapshot.
+- **Enriched discovery.** OpenRouter-style `/models` payloads (Numes) contribute
+  context, output limits, input modalities, and reasoning support for unknown
+  ids; verified snapshot hints always win.
 - **Curated when it counts.** `curatedOnly` keeps a mixed catalog (e.g. NVIDIA
   NIM's chat + embedding models) from registering non-chat entries as chat.
 

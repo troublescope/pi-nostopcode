@@ -1,4 +1,5 @@
-import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
+import type { ProviderConfig, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import type { OpenAICompletionsCompat } from "@earendil-works/pi-ai";
 
 /**
  * What a provider lets this extension (and future hooks) do beyond plain chat.
@@ -23,7 +24,18 @@ export type ModelHint = {
   input?: ("text" | "image")[];
   contextWindow?: number;
   maxTokens?: number;
+  /** Per-model compat overrides; merged over the provider-level `compat`. */
+  compat?: ModelCompat;
 };
+
+/**
+ * The chat member of Pi's model-config union; only it carries token limits
+ * and OpenAI-compat overrides.
+ */
+type ChatModelConfig = Extract<ProviderModelConfig, { type?: "chat" }>;
+
+/** OpenAI-compatibility overrides for a model (e.g. `maxTokensField`, `thinkingFormat`). */
+export type ModelCompat = OpenAICompletionsCompat;
 
 /**
  * One free (or free-tier) provider. Everything needed to register a Pi provider
@@ -50,6 +62,17 @@ export type FreeProviderDefinition = {
   modelsUrl?: string;
   /** Verified snapshot served until the first successful discovery. */
   models: ModelHint[];
+  /**
+   * Ids discovery returns but this provider must not register — e.g. encrypted
+   * variants that reject standard `/chat/completions`. Applied before
+   * `curatedOnly` filtering.
+   */
+  excludeIds?: (id: string) => boolean;
+  /**
+   * OpenAI-compat overrides applied to every model of this provider
+   * (snapshot and discovered alike). Per-model `compat` in `models` wins.
+   */
+  compat?: ModelCompat;
   /**
    * When true, live discovery only keeps ids already present in `models`.
    * Use for catalogs that mix chat with embedding/safety/reranker models, so
